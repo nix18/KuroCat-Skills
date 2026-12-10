@@ -107,7 +107,7 @@
         magnet_pull: '下落弹珠自动微调磁吸靠近金色目标',
         hyper_bumper: '扩大头顶星环并提升反弹暴击倍率',
         combo_surge: '降低连击倍率门槛并延长狂热时间',
-        portal_loop: '每颗弹珠掉出底边时可经星门回顶 1 次',
+        portal_loop: '每颗弹珠掉出底边时按等级经星门回顶 1–3 次并获加分',
         prism_echo: '命中星钉后 0.25s 触发额外棱镜回响分',
       },
       fx: {
@@ -189,7 +189,7 @@
         magnet_pull: '下落彈珠自動微調磁吸靠近金色目標',
         hyper_bumper: '擴大頭頂星環並提升反彈暴擊倍率',
         combo_surge: '降低連擊倍率門檻並延長狂熱時間',
-        portal_loop: '每顆彈珠掉出底邊時可經星門回頂 1 次',
+        portal_loop: '每顆彈珠掉出底邊時按等級經星門回頂 1–3 次並獲加分',
         prism_echo: '命中星釘後 0.25s 觸發額外稜鏡迴響分',
       },
       fx: {
@@ -271,7 +271,7 @@
         magnet_pull: 'Curves falling marbles gently toward Gold pegs',
         hyper_bumper: 'Expands the Head Halo and boosts crit points',
         combo_surge: 'Faster combo scaling and longer Fever x2',
-        portal_loop: 'Warps each marble back to the top once on drain',
+        portal_loop: 'Warps each marble back to the top 1–3× by level with bonus score',
         prism_echo: 'Hits echo 0.25s later for bonus combo points',
       },
       fx: {
@@ -353,7 +353,7 @@
         magnet_pull: '落下球を金ペグ方向へ軽く誘導',
         hyper_bumper: '頭上バンパー拡大＆クリ倍率上昇',
         combo_surge: '倍率上昇を早めフィーバー延長',
-        portal_loop: '各球1回だけ下端から上部へワープ',
+        portal_loop: 'Lvに応じ各球1〜3回下端から上部へワープ＋加点',
         prism_echo: 'ヒット0.25秒後に追加残響スコア',
       },
       fx: {
@@ -435,7 +435,7 @@
         magnet_pull: '낙하 구슬을 황금 페그 쪽으로 유도',
         hyper_bumper: '헤드 범퍼 크기와 치명타 보너스 증가',
         combo_surge: '콤보 배율 가속 및 피버 시간 연장',
-        portal_loop: '각 구슬 1회 바닥 이탈 시 상단 워프',
+        portal_loop: '레벨에 따라 각 구슬 1~3회 상단 워프 및 보너스 점수',
         prism_echo: '적중 0.25초 후 추가 메아리 점수 발생',
       },
       fx: {
@@ -517,7 +517,7 @@
         magnet_pull: 'Atrae suavemente bolas hacia oro',
         hyper_bumper: 'Amplía el halo y potencia críticos',
         combo_surge: 'Escala combos más rápido y extiende Fiebre',
-        portal_loop: 'Teletransporta 1 vez cada bola caída',
+        portal_loop: 'Teletransporta cada bola 1–3 veces según nivel con bono',
         prism_echo: 'Eco de puntos extra 0.25 s tras golpear',
       },
       fx: {
@@ -599,7 +599,7 @@
         magnet_pull: 'Puxa bolas caindo para pinos dourados',
         hyper_bumper: 'Expande o halo e aumenta bônus crítico',
         combo_surge: 'Sobe multiplicador rápido e prolonga Febre',
-        portal_loop: 'Teleporta cada bola 1 vez ao cair',
+        portal_loop: 'Teleporta cada bola 1–3× por nível com pontos bônus',
         prism_echo: 'Ecoa pontos bônus 0,25 s após acertar',
       },
       fx: {
@@ -681,7 +681,7 @@
         magnet_pull: 'Мягко тянет падающие шары к золоту',
         hyper_bumper: 'Увеличивает ореол и бонус крита',
         combo_surge: 'Быстрее растит множитель и продлевает Лихорадку',
-        portal_loop: '1 раз возвращает упавший шар наверх',
+        portal_loop: '1–3 раза по ур. возвращает шар наверх с бонусом',
         prism_echo: 'Через 0.25 с даёт бонусный эхо-удар',
       },
       fx: {
@@ -763,7 +763,7 @@
         magnet_pull: 'Zieht fallende Kugeln sanft zu Gold-Pins',
         hyper_bumper: 'Vergrößert Halo & erhöht Krit-Punkte',
         combo_surge: 'Schnellere Multiplikatoren & längeres Fieber',
-        portal_loop: 'Teleportiert jede Kugel 1× nach oben zurück',
+        portal_loop: 'Teleportiert jede Kugel je Stufe 1–3× nach oben + Bonus',
         prism_echo: 'Nach 0,25 s zusätzlicher Echo-Bonustreffer',
       },
       fx: {
@@ -1125,6 +1125,7 @@
       score: 0,
       ballScore: 0,
       combo: 0,
+      feverTriggeredInChain: false,
       bestRunCombo: 0,
       bestRunBallScore: 0,
       pegsHitInRun: 0,
@@ -1162,6 +1163,25 @@
       var cap = surge > 0 ? 4 + surge : 4;
       var base = Math.min(cap, 1 + Math.floor(sim.combo / step));
       return sim.feverTimer > 0 ? base * 2 : base;
+    }
+
+    function resetCombo() {
+      sim.combo = 0;
+      sim.feverTriggeredInChain = false;
+    }
+
+    function advanceCombo(events) {
+      sim.combo += 1;
+      if (sim.combo > sim.bestRunCombo) sim.bestRunCombo = sim.combo;
+      var surge = getRelicLv('combo_surge');
+      var fThresh = Math.max(5, FEVER_COMBO_THRESHOLD - surge);
+      if (events && !sim.feverTriggeredInChain && sim.combo >= fThresh) {
+        sim.feverTriggeredInChain = true;
+        sim.feverTimer = Math.max(sim.feverTimer, 5.2 + surge * 1.2);
+        sim.petHappyTimer = Math.max(sim.petHappyTimer, 2.2);
+        addFloat(sim.width * 0.5, sim.headHaloTopY - 8, tObj().fx.fever, '#fb923c', 1.18);
+        events.push({ type: 'fever' });
+      }
     }
 
     function addRunScore(points, marble, ownerId) {
@@ -1244,7 +1264,7 @@
       return false;
     }
 
-    function triggerEcho(peg) {
+    function triggerEcho(peg, events) {
       peg.echoTimer = 0;
       var lv = getRelicLv('prism_echo');
       var ownerId = peg.echoOwnerId;
@@ -1259,16 +1279,15 @@
       }
       peg.echoOwnerId = undefined;
       if (lv <= 0) return;
+      advanceCombo(events);
       var pts = addRunScore(25 * lv * getComboMult(), owner, ownerId);
-      sim.combo += 1;
-      if (sim.combo > sim.bestRunCombo) sim.bestRunCombo = sim.combo;
       addFloat(peg.x, peg.y - 12, '💎 +' + formatScore(pts, localeKey), '#93c5fd', 0.9);
       addWave(peg.x, peg.y, 24, '#60a5fa');
     }
 
     function settlePendingEchoes() {
       for (var i = 0; i < sim.pegs.length; i++) {
-        if (sim.pegs[i].echoTimer > 0) triggerEcho(sim.pegs[i]);
+        if (sim.pegs[i].echoTimer > 0) triggerEcho(sim.pegs[i], null);
       }
     }
 
@@ -1460,7 +1479,7 @@
       sim.draftOptions = [];
       sim.score = 0;
       sim.ballScore = 0;
-      sim.combo = 0;
+      resetCombo();
       sim.bestRunCombo = 0;
       sim.bestRunBallScore = 0;
       sim.pegsHitInRun = 0;
@@ -1576,7 +1595,7 @@
       sim.marblesLeft -= 1;
       sim.ballsFiredInRun += 1;
       sim.ballScore = 0;
-      sim.combo = 0;
+      resetCombo();
       sim.pendingBoardClear = false;
       sim.phase = 'playing';
       sim.marbles.push({
@@ -1590,7 +1609,7 @@
         gateBoosted: false,
         tailCrit: false,
         isSplit: false,
-        portalUsed: false,
+        portalUses: 0,
         hitCount: 0,
         stallTime: 0,
         flightScore: 0,
@@ -1620,7 +1639,7 @@
         gateBoosted: false,
         tailCrit: Boolean(tailCrit),
         isSplit: false,
-        portalUsed: false,
+        portalUses: 0,
         hitCount: 0,
         stallTime: 0,
         flightScore: 0,
@@ -1655,9 +1674,8 @@
           if (Math.abs(m.x - midX) <= sim.flipperLen * 0.92 && Math.abs(m.y - sim.flipperY) <= 44) {
             m.vy = Math.min(-355, -Math.abs(m.vy) * 0.8 - 255);
             m.vx += isLeft ? 135 : -135;
+            advanceCombo(events);
             var pts = addRunScore(35 * getComboMult(), m);
-            sim.combo += 1;
-            if (sim.combo > sim.bestRunCombo) sim.bestRunCombo = sim.combo;
             spawnParticles(m.x, m.y, '#7dd3fc', 7);
             addFloat(m.x, m.y - 12, tObj().fx.save + ' +' + formatScore(pts, localeKey), '#7dd3fc', 0.95);
             events.push({ type: 'flipper_save' });
@@ -1775,17 +1793,7 @@
           peg.echoOwnerId = marble ? marble.id : undefined;
         }
       }
-      sim.combo += 1;
-      if (sim.combo > sim.bestRunCombo) sim.bestRunCombo = sim.combo;
-
-      var surge = getRelicLv('combo_surge');
-      var fThresh = Math.max(5, FEVER_COMBO_THRESHOLD - surge);
-      if (sim.combo === fThresh && sim.feverTimer <= 0) {
-        sim.feverTimer = 5.2 + surge * 1.2;
-        sim.petHappyTimer = Math.max(sim.petHappyTimer, 2.2);
-        addFloat(sim.width * 0.5, sim.headHaloTopY - 8, tObj().fx.fever, '#fb923c', 1.18);
-        events.push({ type: 'fever' });
-      }
+      advanceCombo(events);
 
       var basePts = peg.kind === 'gold' ? 90 : peg.kind === 'bumper' ? 35 : 20;
       var gMult = marble && marble.isGold ? 2 : 1;
@@ -1924,7 +1932,7 @@
         if (peg.hit) peg.hitAge += dt;
         if (sim.phase !== 'round_over' && peg.echoTimer > 0) {
           peg.echoTimer -= dt;
-          if (peg.echoTimer <= 0) triggerEcho(peg);
+          if (peg.echoTimer <= 0) triggerEcho(peg, events);
         }
       }
 
@@ -2025,8 +2033,7 @@
                 sim.chest.flash = 1;
                 var dmg = m.isGold || m.tailCrit || m.gateBoosted ? 2 : 1;
                 sim.chest.hp = Math.max(0, sim.chest.hp - dmg);
-                sim.combo += 1;
-                if (sim.combo > sim.bestRunCombo) sim.bestRunCombo = sim.combo;
+                advanceCombo(events);
                 if (sim.chest.hp <= 0) {
                   sim.chest.cracked = true;
                   sim.petHappyTimer = Math.max(sim.petHappyTimer, 2.2);
@@ -2071,9 +2078,8 @@
               sim.headBumperCooldown = 0.16;
               sim.petHappyTimer = Math.max(sim.petHappyTimer, 1.3);
               if (!REDUCED_MOTION) { sim.shakeTimer = 0.13; sim.shakeAmp = 2.8; }
+              advanceCombo(events);
               var bPts = addRunScore(Math.round((hyperLv > 0 ? 115 + hyperLv * 45 : 80) * getComboMult()), m);
-              sim.combo += 1;
-              if (sim.combo > sim.bestRunCombo) sim.bestRunCombo = sim.combo;
               spawnParticles(m.x, m.y, '#fde047', 10);
               addWave(sim.headBumperX, sim.headHaloTopY, 54, '#fde047');
               addFloat(m.x, m.y - 14, tObj().fx.headBonk + ' +' + formatScore(bPts, localeKey), '#fde047', 1.06);
@@ -2093,7 +2099,7 @@
                     gateBoosted: m.gateBoosted,
                     tailCrit: false,
                     isSplit: true,
-                    portalUsed: false,
+                    portalUses: 0,
                     hitCount: 0,
                     stallTime: 0,
                     flightScore: 0,
@@ -2151,15 +2157,22 @@
               var cb = addRunScore(Math.max(60, Math.round(m.flightScore * 0.25)), m);
               addFloat(m.x, sim.height - 42, tObj().fx.corner + ' +' + formatScore(cb, localeKey), '#c084fc', 0.96);
             }
-            if (portalLv > 0 && !m.portalUsed) {
-              m.portalUsed = true;
+            if (portalLv > 0 && m.portalUses < portalLv) {
+              m.portalUses += 1;
               m.y = sim.launchOriginY + 12;
               m.x = Math.max(44, Math.min(sim.width - 44, sim.width - m.x));
               m.vy = 185;
               m.vx = (Math.random() - 0.5) * 165;
               m.trail = [];
+              var portalPts = addRunScore(35 * portalLv * getComboMult(), m);
               addWave(m.x, m.y, 32, '#2dd4bf');
-              addFloat(m.x, m.y + 18, tObj().fx.portal, '#2dd4bf', 0.98);
+              addFloat(
+                m.x,
+                m.y + 18,
+                tObj().fx.portal + ' ' + m.portalUses + '/' + portalLv + ' +' + formatScore(portalPts, localeKey),
+                '#2dd4bf',
+                0.98
+              );
             } else {
               sim.marbles.splice(mIdx, 1);
             }
@@ -2219,7 +2232,7 @@
             sim.pendingBoardClear = false;
             rebuildBoard(sim.boardId);
           }
-          sim.combo = 0;
+          resetCombo();
           sim.phase = 'aiming';
           return events;
         }
@@ -2238,7 +2251,7 @@
           }
           sim.phase = 'aiming';
         } else {
-          sim.combo = 0;
+          resetCombo();
           sim.feverTimer = 0;
           sim.phase = 'round_over';
           events.push({ type: 'round_over' });
