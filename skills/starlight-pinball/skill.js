@@ -2459,6 +2459,7 @@
       var hadAct = s.ballsFiredInRun > 0 || s.score > 0 || s.pegsHitInRun > 0;
       s.marblesLeft = 0;
       s.combo = 0;
+      s.feverTriggeredInChain = false;
       s.feverTimer = 0;
       if (hadAct) {
         flushProgress(true);
@@ -2469,14 +2470,23 @@
       syncUi();
       return;
     }
-    var useGold = s.nextBallIsGold && persisted.chargedGoldMarbles > 0;
+    var useGold = persisted.chargedGoldMarbles > 0;
     if (!engine.launchMarble(useGold)) return;
     if (useGold) persisted.chargedGoldMarbles = Math.max(0, persisted.chargedGoldMarbles - 1);
+    s.nextBallIsGold = persisted.chargedGoldMarbles > 0;
     if (persisted.ruleMode === 'focus') persisted.focusMarbles = Math.max(0, persisted.focusMarbles - 1);
     audio.launch();
     schedulePersist();
     syncUi();
     wakeLoop();
+  }
+
+  function syncGoldEligibility() {
+    var nextGold = persisted.chargedGoldMarbles > 0;
+    if (engine.state.nextBallIsGold !== nextGold) {
+      engine.state.nextBallIsGold = nextGold;
+      if (rafId === null) drawFrame();
+    }
   }
 
   function handleSimEvents(events) {
@@ -2493,6 +2503,7 @@
         audio.celebrate();
         persisted.chestsCracked += 1;
         persisted.chargedGoldMarbles = Math.min(MAX_CHARGED_GOLD_MARBLES, persisted.chargedGoldMarbles + 1);
+        syncGoldEligibility();
         if (persisted.playMode === 'companion') flushProgress(false);
         dirty = true;
       } else if (ev.type === 'board_clear') {
@@ -2544,6 +2555,7 @@
     } else {
       persisted.goldChargeProgress = gProg;
     }
+    syncGoldEligibility();
 
     if (persisted.playMode === 'companion') {
       companionKeyCounter += weighted;
@@ -3105,46 +3117,72 @@
     var txt = tObj();
     var bp = document.getElementById('board-pills');
     if (bp) {
-      bp.textContent = '';
-      for (var i = 0; i < BOARDS.length; i++) {
-        (function (b) {
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'board-pill' + (persisted.boardId === b.id ? ' active' : '');
-          btn.textContent = b.icon + ' ' + (txt.boards[b.id] || b.id);
-          btn.addEventListener('click', function () {
-            persisted.boardId = b.id;
-            engine.setBoard(b.id);
-            schedulePersist();
-            renderBoardsAndThemes();
-            wakeLoop();
-          });
-          bp.appendChild(btn);
-        })(BOARDS[i]);
+      if (bp.children.length !== BOARDS.length) {
+        bp.textContent = '';
+        for (var i = 0; i < BOARDS.length; i++) {
+          (function (b) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'board-pill';
+            btn.dataset.boardId = b.id;
+            btn.addEventListener('click', function () {
+              persisted.boardId = b.id;
+              engine.setBoard(b.id);
+              schedulePersist();
+              renderBoardsAndThemes();
+              wakeLoop();
+            });
+            bp.appendChild(btn);
+          })(BOARDS[i]);
+        }
+      }
+      for (var bi = 0; bi < BOARDS.length; bi++) {
+        var bItem = BOARDS[bi];
+        var bBtn = bp.children[bi];
+        if (!bBtn) continue;
+        var bActive = persisted.boardId === bItem.id;
+        var bText = bItem.icon + ' ' + (txt.boards[bItem.id] || bItem.id);
+        if (bBtn.textContent !== bText) bBtn.textContent = bText;
+        bBtn.classList.toggle('active', bActive);
+        bBtn.setAttribute('aria-pressed', bActive ? 'true' : 'false');
       }
     }
     var td = document.getElementById('theme-dots');
     if (td) {
-      td.textContent = '';
-      for (var j = 0; j < THEMES.length; j++) {
-        (function (th) {
-          var unlocked = persisted.unlockedThemes.indexOf(th.id) >= 0;
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'theme-dot' + (persisted.themeId === th.id ? ' active' : '') + (unlocked ? '' : ' locked');
-          btn.style.background = 'linear-gradient(135deg, ' + th.primary + ', ' + th.secondary + ')';
-          btn.title = th.icon + ' ' + (txt.themes[th.id] || th.id);
-          btn.disabled = !unlocked;
-          btn.addEventListener('click', function () {
-            if (!unlocked) return;
-            persisted.themeId = th.id;
-            applyThemeCss();
-            schedulePersist();
-            renderBoardsAndThemes();
-            drawFrame();
-          });
-          td.appendChild(btn);
-        })(THEMES[j]);
+      if (td.children.length !== THEMES.length) {
+        td.textContent = '';
+        for (var j = 0; j < THEMES.length; j++) {
+          (function (th) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'theme-dot';
+            btn.dataset.themeId = th.id;
+            btn.addEventListener('click', function () {
+              if (persisted.unlockedThemes.indexOf(th.id) < 0) return;
+              persisted.themeId = th.id;
+              applyThemeCss();
+              schedulePersist();
+              renderBoardsAndThemes();
+              drawFrame();
+            });
+            td.appendChild(btn);
+          })(THEMES[j]);
+        }
+      }
+      for (var ti = 0; ti < THEMES.length; ti++) {
+        var thItem = THEMES[ti];
+        var tBtn = td.children[ti];
+        if (!tBtn) continue;
+        var unlocked = persisted.unlockedThemes.indexOf(thItem.id) >= 0;
+        var tActive = persisted.themeId === thItem.id;
+        var pCol = thItem.id === 'skin_sync' && skinSyncPalette ? skinSyncPalette.primary : thItem.primary;
+        var sCol = thItem.id === 'skin_sync' && skinSyncPalette ? skinSyncPalette.secondary : thItem.secondary;
+        tBtn.classList.toggle('active', tActive);
+        tBtn.classList.toggle('locked', !unlocked);
+        tBtn.style.background = 'linear-gradient(135deg, ' + pCol + ', ' + sCol + ')';
+        tBtn.title = thItem.icon + ' ' + (txt.themes[thItem.id] || thItem.id);
+        tBtn.disabled = !unlocked;
+        tBtn.setAttribute('aria-pressed', tActive ? 'true' : 'false');
       }
     }
   }
@@ -3270,6 +3308,7 @@
   }
 
   function syncUi() {
+    syncGoldEligibility();
     var txt = tObj();
     var byId = function (id) { return document.getElementById(id); };
     if (byId('skill-title')) byId('skill-title').textContent = txt.title;
