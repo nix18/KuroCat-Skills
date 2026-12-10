@@ -3158,6 +3158,17 @@
       modalEl.textContent = '';
       return;
     }
+    var wasHidden = modalEl.classList.contains('hidden');
+    var prevFocusIdx = -1;
+    if (!wasHidden && document.activeElement && modalEl.contains(document.activeElement)) {
+      var prevBtns = modalEl.querySelectorAll('button');
+      for (var fi = 0; fi < prevBtns.length; fi++) {
+        if (prevBtns[fi] === document.activeElement) {
+          prevFocusIdx = fi;
+          break;
+        }
+      }
+    }
     modalEl.classList.remove('hidden');
     modalEl.textContent = '';
     var card = document.createElement('div');
@@ -3249,6 +3260,13 @@
       card.append(t2, s2, sg, acts);
     }
     modalEl.appendChild(card);
+    if (wasHidden || prevFocusIdx >= 0) {
+      var modalBtns = card.querySelectorAll('button');
+      var targetBtn = modalBtns[prevFocusIdx >= 0 ? Math.min(prevFocusIdx, modalBtns.length - 1) : 0];
+      if (targetBtn && typeof targetBtn.focus === 'function') {
+        targetBtn.focus();
+      }
+    }
   }
 
   function syncUi() {
@@ -3556,6 +3574,9 @@
         }
       });
       canvas.addEventListener('pointerdown', function (ev) {
+        if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
         var p = canvasPos(ev);
         draggingAim = true;
         if (persisted.playMode === 'manual') {
@@ -3579,8 +3600,21 @@
 
     window.addEventListener('keydown', function (ev) {
       if (ev.repeat) return;
+      var modalOpen =
+        engine.state.phase === 'draft' ||
+        engine.state.phase === 'round_over' ||
+        (modalEl && !modalEl.classList.contains('hidden'));
+      if (modalOpen) return;
+
+      var targetEl = ev.target && ev.target.nodeType === 1 ? ev.target : document.activeElement;
+      var onInteractiveControl = Boolean(
+        targetEl &&
+          typeof targetEl.closest === 'function' &&
+          targetEl.closest('button, a, input, select, textarea, [role="button"]')
+      );
       var code = ev.code || '';
       if (code === 'Space') {
+        if (onInteractiveControl) return;
         ev.preventDefault();
         tryLaunch();
       } else if (code === 'KeyZ' || code === 'ArrowLeft') {
@@ -3602,6 +3636,7 @@
           wakeLoop();
         }
       } else if (code === 'Enter' || code === 'ShiftLeft' || code === 'ShiftRight') {
+        if (code === 'Enter' && onInteractiveControl) return;
         ev.preventDefault();
         handleSimEvents(engine.triggerTailWhip(0.5));
         wakeLoop();
