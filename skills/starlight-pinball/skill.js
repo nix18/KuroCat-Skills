@@ -1510,10 +1510,30 @@
     function setBoard(boardId) {
       if (sim.marbles.length === 0 && !hasPendingEcho()) {
         sim.pendingBoardId = null;
+        sim.pendingBoardClear = false;
         rebuildBoard(boardId);
       } else {
         sim.pendingBoardId = boardId;
       }
+    }
+
+    function finalizePendingBoardTransition() {
+      var events = [];
+      if (sim.marbles.length > 0 || hasPendingEcho()) return events;
+      var hadPendingClear = sim.pendingBoardClear;
+      var needsRebuild = Boolean(sim.pendingBoardId) || hadPendingClear || (sim.goldTotalInBoard > 0 && countGold(true) === 0);
+      if (!needsRebuild) return events;
+      var targetBoard = sim.pendingBoardId || sim.boardId;
+      sim.pendingBoardId = null;
+      sim.pendingBoardClear = false;
+      sim.draftOptions = [];
+      rebuildBoard(targetBoard);
+      if (sim.playMode === 'companion' && hadPendingClear) {
+        var picked = autoPickCompanionRelic();
+        if (picked) events.push({ type: 'auto_relic', relicId: picked.id, level: picked.level });
+      }
+      resetCombo();
+      return events;
     }
 
     function setAimPoint(x, y) {
@@ -1619,6 +1639,9 @@
     }
 
     function launchFromKeycap(normX, isGold, tailCrit) {
+      if (sim.marbles.length === 0 && !hasPendingEcho() && (sim.pendingBoardClear || sim.pendingBoardId)) {
+        finalizePendingBoardTransition();
+      }
       if (sim.marbles.length >= 5 || sim.pendingBoardClear || sim.pendingBoardId) return false;
       if (sim.marbles.length === 0) sim.ballScore = 0;
       var cx = Math.max(0.14, Math.min(0.86, normX));
@@ -1782,6 +1805,7 @@
       var sp = eligible[Math.floor(Math.random() * eligible.length)];
       var nextLv = Math.min(3, getRelicLv(sp.id) + 1);
       sim.activeRelics[sp.id] = nextLv;
+      if (persisted.discoveredRelics.indexOf(sp.id) < 0) persisted.discoveredRelics.push(sp.id);
       var hyper = getRelicLv('hyper_bumper');
       sim.headBumperR = Math.round(Math.min(sim.width, sim.height) * (hyper > 0 ? 0.125 + hyper * 0.01 : 0.112));
       sim.headBumperY = sim.headHaloTopY + sim.headBumperR;
@@ -2288,6 +2312,7 @@
       triggerFlipper: triggerFlipper,
       triggerTailWhip: triggerTailWhip,
       chooseRelic: chooseRelic,
+      finalizePendingBoardTransition: finalizePendingBoardTransition,
       settlePendingEchoes: settlePendingEchoes,
       isVisuallyIdle: isVisuallyIdle,
       step: step,
@@ -3554,9 +3579,12 @@
         flushProgress(false);
         persisted.playMode = 'companion';
         engine.state.playMode = 'companion';
+        engine.state.draftOptions = [];
+        var transitionEvents = engine.finalizePendingBoardTransition();
         if (engine.state.phase === 'draft' || engine.state.phase === 'round_over') {
           engine.state.phase = 'aiming';
         }
+        if (transitionEvents.length > 0) handleSimEvents(transitionEvents);
         renderModal();
         schedulePersist();
         syncUi();
