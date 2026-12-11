@@ -1619,7 +1619,7 @@
     }
 
     function launchFromKeycap(normX, isGold, tailCrit) {
-      if (sim.marbles.length >= 5) return false;
+      if (sim.marbles.length >= 5 || sim.pendingBoardClear || sim.pendingBoardId) return false;
       if (sim.marbles.length === 0) sim.ballScore = 0;
       var cx = Math.max(0.14, Math.min(0.86, normX));
       var sx = cx * sim.width;
@@ -1669,16 +1669,19 @@
         var pivotX = isLeft ? sim.leftFlipperX : sim.rightFlipperX;
         var tipX = isLeft ? pivotX + sim.flipperLen : pivotX - sim.flipperLen;
         var midX = (pivotX + tipX) * 0.5;
-        for (var i = 0; i < sim.marbles.length; i++) {
-          var m = sim.marbles[i];
-          if (Math.abs(m.x - midX) <= sim.flipperLen * 0.92 && Math.abs(m.y - sim.flipperY) <= 44) {
-            m.vy = Math.min(-355, -Math.abs(m.vy) * 0.8 - 255);
-            m.vx += isLeft ? 135 : -135;
-            advanceCombo(events);
-            var pts = addRunScore(35 * getComboMult(), m);
-            spawnParticles(m.x, m.y, '#7dd3fc', 7);
-            addFloat(m.x, m.y - 12, tObj().fx.save + ' +' + formatScore(pts, localeKey), '#7dd3fc', 0.95);
-            events.push({ type: 'flipper_save' });
+        var drainingBoard = sim.playMode === 'companion' && (sim.pendingBoardClear || Boolean(sim.pendingBoardId));
+        if (!drainingBoard) {
+          for (var i = 0; i < sim.marbles.length; i++) {
+            var m = sim.marbles[i];
+            if (Math.abs(m.x - midX) <= sim.flipperLen * 0.92 && Math.abs(m.y - sim.flipperY) <= 44) {
+              m.vy = Math.min(-355, -Math.abs(m.vy) * 0.8 - 255);
+              m.vx += isLeft ? 135 : -135;
+              advanceCombo(events);
+              var pts = addRunScore(35 * getComboMult(), m);
+              spawnParticles(m.x, m.y, '#7dd3fc', 7);
+              addFloat(m.x, m.y - 12, tObj().fx.save + ' +' + formatScore(pts, localeKey), '#7dd3fc', 0.95);
+              events.push({ type: 'flipper_save' });
+            }
           }
         }
       }
@@ -1692,20 +1695,24 @@
       sim.tailWhipArcLife = 0.34;
       sim.tailWhipSide = (normX !== undefined ? normX : 0.5) < 0.5 ? -1 : 1;
       var boosted = false;
-      for (var i = 0; i < sim.marbles.length; i++) {
-        var m = sim.marbles[i];
-        if (m.y >= sim.height * 0.48) {
-          m.tailCrit = true;
-          m.vy = -510;
-          m.vx = (sim.width * 0.5 - m.x) * 1.15 + sim.tailWhipSide * 70;
-          spawnParticles(m.x, m.y, '#fde047', 10);
-          addWave(m.x, m.y, 38, '#fde047');
-          boosted = true;
+      var drainingBoard = sim.playMode === 'companion' && (sim.pendingBoardClear || Boolean(sim.pendingBoardId));
+      if (!drainingBoard) {
+        for (var i = 0; i < sim.marbles.length; i++) {
+          var m = sim.marbles[i];
+          if (m.y >= sim.height * 0.48) {
+            m.tailCrit = true;
+            m.vy = -510;
+            m.vx = (sim.width * 0.5 - m.x) * 1.15 + sim.tailWhipSide * 70;
+            spawnParticles(m.x, m.y, '#fde047', 10);
+            addWave(m.x, m.y, 38, '#fde047');
+            boosted = true;
+          }
         }
-      }
-      if (!boosted && sim.playMode === 'companion' && sim.marbles.length < 5) {
-        launchFromKeycap(normX !== undefined ? normX : 0.5, false, true);
-        boosted = true;
+        if (!boosted && sim.playMode === 'companion' && sim.marbles.length < 5) {
+          if (launchFromKeycap(normX !== undefined ? normX : 0.5, false, true)) {
+            boosted = true;
+          }
+        }
       }
       if (boosted) {
         addFloat(sim.width * 0.5, sim.height - 96, tObj().fx.tail, '#fde047', 1.08);
@@ -2085,7 +2092,7 @@
               addFloat(m.x, m.y - 14, tObj().fx.headBonk + ' +' + formatScore(bPts, localeKey), '#fde047', 1.06);
               events.push({ type: 'head_bonk' });
 
-              if (splitLv > 0 && !m.isSplit && sim.marbles.length < 4 + splitLv) {
+              if (splitLv > 0 && !m.isSplit && !sim.pendingBoardClear && !sim.pendingBoardId && sim.marbles.length < 4 + splitLv) {
                 m.isSplit = true;
                 for (var sp = 0; sp < splitLv; sp++) {
                   sim.marbles.push({
@@ -2157,7 +2164,7 @@
               var cb = addRunScore(Math.max(60, Math.round(m.flightScore * 0.25)), m);
               addFloat(m.x, sim.height - 42, tObj().fx.corner + ' +' + formatScore(cb, localeKey), '#c084fc', 0.96);
             }
-            if (portalLv > 0 && m.portalUses < portalLv) {
+            if (portalLv > 0 && m.portalUses < portalLv && !sim.pendingBoardClear && !sim.pendingBoardId) {
               m.portalUses += 1;
               m.y = sim.launchOriginY + 12;
               m.x = Math.max(44, Math.min(sim.width - 44, sim.width - m.x));
@@ -2207,6 +2214,15 @@
         addWave(sim.width * 0.5, sim.height * 0.36, 140, '#fde047');
         addFloat(sim.width * 0.5, sim.height * 0.3, tObj().fx.clear + ' +' + formatScore(clearPts, localeKey), '#fde047', 1.18);
         events.push({ type: 'board_clear' });
+      }
+
+      if (sim.playMode === 'companion') {
+        var liveMilestone = Math.floor(sim.pegsHitInRun / 28);
+        if (liveMilestone > sim.companionPegMilestone) {
+          sim.companionPegMilestone = liveMilestone;
+          var livePicked = autoPickCompanionRelic();
+          if (livePicked) events.push({ type: 'auto_relic', relicId: livePicked.id, level: livePicked.level });
+        }
       }
 
       if (sim.marbles.length === 0) {
@@ -2559,17 +2575,18 @@
 
     if (persisted.playMode === 'companion') {
       companionKeyCounter += weighted;
-      var launches = Math.min(3, Math.floor(companionKeyCounter / KEYS_PER_COMPANION_LAUNCH));
-      companionKeyCounter = companionKeyCounter % KEYS_PER_COMPANION_LAUNCH;
-      for (var i = 0; i < launches; i++) {
+      var launched = 0;
+      while (launched < 3 && companionKeyCounter >= KEYS_PER_COMPANION_LAUNCH) {
         var normX = 0.16 + Math.random() * 0.68;
         var useGold = persisted.chargedGoldMarbles > 0;
-        if (engine.launchFromKeycap(normX, useGold, false)) {
-          if (useGold) persisted.chargedGoldMarbles = Math.max(0, persisted.chargedGoldMarbles - 1);
-          persisted.typingLaunches += 1;
-          audio.launch();
-        }
+        if (!engine.launchFromKeycap(normX, useGold, false)) break;
+        companionKeyCounter -= KEYS_PER_COMPANION_LAUNCH;
+        launched += 1;
+        if (useGold) persisted.chargedGoldMarbles = Math.max(0, persisted.chargedGoldMarbles - 1);
+        persisted.typingLaunches += 1;
+        audio.launch();
       }
+      companionKeyCounter = Math.min(companionKeyCounter, KEYS_PER_COMPANION_LAUNCH * 2);
       if (keyDelta > 0 || clickDelta > 0) {
         var rEvents = engine.triggerFlipper(Math.random() < 0.5, 0.2 + Math.random() * 0.6);
         if (rEvents.length > 0) handleSimEvents(rEvents);
